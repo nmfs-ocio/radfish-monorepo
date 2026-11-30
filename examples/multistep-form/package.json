@@ -76,7 +76,7 @@
     "puppeteer": "^25.18.1",
     "vite": "^5.4.21",
     "vite-plugin-pwa": "0.21.2",
-    "vitest": "2.1.9"
+    "vitest": "5.1.2"
   },
   "msw": {
     "workerDirectory": "public"
