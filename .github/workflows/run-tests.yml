@@ -5,22 +5,35 @@ on:
     branches: [main]
     types: [opened, reopened, synchronize]
 
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
-  test:
+  unit-tests:
+    name: test (node ${{ matrix.node }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24, 26]
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
 
-      - name: Use Node.js
-        uses: actions/setup-node@v3
+      - name: Use Node.js ${{ matrix.node }}
+        uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version: ${{ matrix.node }}
           registry-url: 'https://npm.pkg.github.com'
+          cache: npm
 
       - name: Install workspace dependencies
         run: npm install
-        working-directory: .
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -30,34 +43,46 @@ jobs:
       - name: Build packages
         run: npm run build --workspaces --if-present
 
+  # Branch protection requires a check named "test". The matrix jobs report as
+  # "test (node 22)" etc., so this job reports their combined result under that name.
+  test:
+    runs-on: ubuntu-latest
+    needs: unit-tests
+    if: always()
+    steps:
+      - name: Check unit test results
+        run: |
+          if [ "${{ needs.unit-tests.result }}" != "success" ]; then
+            echo "Unit tests failed on at least one Node version"
+            exit 1
+          fi
+
   lighthouse:
     name: Lighthouse CI
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v2
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version: "24"
           registry-url: 'https://npm.pkg.github.com'
+          cache: npm
 
       - name: Install workspace dependencies
         run: npm install
-        working-directory: .
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build workspace packages
         run: npm run build --workspaces --if-present
-        working-directory: .
 
       - name: Link local packages globally
         run: npm link --workspaces
-        working-directory: .
 
       - name: Link local packages into template
         run: npm link @nmfs-ocio/radfish @nmfs-ocio/react-radfish @nmfs-ocio/vite-plugin-radfish-theme
