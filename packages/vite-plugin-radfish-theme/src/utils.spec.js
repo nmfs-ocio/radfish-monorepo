@@ -6,6 +6,7 @@ import {
   getContentType,
   getManifestIcons,
   createStaticAssetHandler,
+  injectBeforeStylesheets,
 } from "./utils.js";
 
 describe("getContentType", () => {
@@ -183,5 +184,58 @@ describe("createStaticAssetHandler", () => {
     });
     expect(nextCalled).toBe(false);
     expect(res.headers["content-type"]).toBe("image/svg+xml");
+  });
+});
+
+describe("injectBeforeStylesheets", () => {
+  const markup = `
+    <link rel="stylesheet" href="/radfish-theme/theme.css">`;
+
+  it("inserts before the first stylesheet link (build: app CSS already injected)", () => {
+    const html = `<head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" crossorigin href="/assets/index-abc.css">
+  </head>`;
+    const result = injectBeforeStylesheets(html, markup);
+    expect(result.indexOf("/radfish-theme/theme.css")).toBeLessThan(
+      result.indexOf("/assets/index-abc.css"),
+    );
+    expect(result).toBe(`<head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="/radfish-theme/theme.css">
+    <link rel="stylesheet" crossorigin href="/assets/index-abc.css">
+  </head>`);
+  });
+
+  it("matches stylesheet links regardless of attribute order", () => {
+    const html = `<head>\n    <link href="/app.css" rel="stylesheet" />\n</head>`;
+    const result = injectBeforeStylesheets(html, markup);
+    expect(result.indexOf("theme.css")).toBeLessThan(result.indexOf("/app.css"));
+  });
+
+  it("ignores non-stylesheet links like icons and manifests", () => {
+    const html = `<head>
+    <link rel="icon" href="/icons/favicon.ico" />
+    <link rel="manifest" href="/manifest.json" />
+  </head>`;
+    const result = injectBeforeStylesheets(html, markup);
+    expect(result.indexOf("theme.css")).toBeGreaterThan(result.indexOf("manifest.json"));
+  });
+
+  it("appends at the end of <head> when there is no stylesheet link (dev)", () => {
+    const html = `<head>\n    <title>App</title>\n  </head>`;
+    expect(injectBeforeStylesheets(html, markup)).toBe(
+      `<head>\n    <title>App</title>\n  ${markup}\n  </head>`,
+    );
+  });
+
+  it("ignores stylesheet links outside <head>", () => {
+    const html = `<head>\n    <title>App</title>\n  </head>\n<body><link rel="stylesheet" href="/late.css"></body>`;
+    const result = injectBeforeStylesheets(html, markup);
+    expect(result.indexOf("theme.css")).toBeLessThan(result.indexOf("</head>"));
+  });
+
+  it("returns html unchanged when there is no </head>", () => {
+    expect(injectBeforeStylesheets("<div></div>", markup)).toBe("<div></div>");
   });
 });
