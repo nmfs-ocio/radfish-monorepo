@@ -30,6 +30,32 @@ export function copyDirSync(src, dest) {
 }
 
 /**
+ * Insert markup into <head> just before the first stylesheet <link>, so the
+ * theme CSS loads ahead of (and can be overridden by) the app's CSS. Falls
+ * back to the end of <head> when there is no stylesheet <link>.
+ *
+ * In a build, Vite injects the app's bundled CSS <link> before plugin
+ * transformIndexHtml hooks run, so appending at </head> would load the theme
+ * after the app CSS. In dev, app CSS is injected at runtime, so the fallback
+ * is used and the order is already theme -> app.
+ */
+export function injectBeforeStylesheets(html, markup) {
+  const headEnd = html.indexOf("</head>");
+  if (headEnd === -1) return html;
+
+  const match = /<link\b[^>]*\brel=["']?stylesheet\b[^>]*>/i.exec(html);
+  if (match && match.index < headEnd) {
+    // Insert on its own line(s) above the stylesheet, keeping its indentation
+    const lineStart = html.lastIndexOf("\n", match.index) + 1;
+    const ownLine = /^[ \t]*$/.test(html.slice(lineStart, match.index));
+    const at = ownLine ? lineStart : match.index;
+    return `${html.slice(0, at)}${markup.replace(/^\n/, "")}\n${html.slice(at)}`;
+  }
+
+  return html.replace("</head>", `${markup}\n  </head>`);
+}
+
+/**
  * Get content type for file extension
  */
 export function getContentType(ext) {
