@@ -4,6 +4,16 @@ import os from "os";
 import path from "path";
 import { configureServer } from "./server.js";
 import { getCacheDir } from "./utils.js";
+import { precompileUswds, precompileThemeScss } from "./compile.js";
+
+// Stub out Sass compilation so the watcher test can make it fail on demand.
+vi.mock("./compile.js", () => ({
+  precompileUswds: vi.fn(),
+  precompileThemeScss: vi.fn(),
+}));
+vi.mock("./scss.js", () => ({
+  loadThemeFiles: () => ({ uswdsTokens: {}, isUswdsConfig: true }),
+}));
 
 describe("configureServer theme middleware", () => {
   const themeName = "server-spec";
@@ -108,5 +118,59 @@ describe("configureServer theme middleware", () => {
     const { res, nextCalled } = await request("/radfish-theme", `/../${themeName}-leak/secret.css`);
     expect(nextCalled).toBe(true);
     expect(res.headers["content-type"]).toBeUndefined();
+  });
+});
+
+describe("configureServer theme file watcher", () => {
+  let tmpDir;
+  let configPath;
+  let onChange;
+  let server;
+
+  beforeAll(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "radfish-theme-watch-"));
+    vi.spyOn(process, "cwd").mockReturnValue(tmpDir);
+    const themeDir = path.join(tmpDir, "theme");
+    fs.mkdirSync(path.join(themeDir, "styles"), { recursive: true });
+    configPath = path.join(themeDir, "styles", "uswds-config.scss");
+    fs.writeFileSync(configPath, "");
+
+    server = {
+      middlewares: { use() {} },
+      watcher: {
+        add() {},
+        on(event, handler) {
+          if (event === "change") onChange = handler;
+        },
+      },
+      restart: vi.fn(),
+    };
+    configureServer(server, { config: { pwa: {} }, themeDir, themeName: "watch-spec" });
+  });
+
+  afterAll(() => {
+    vi.restoreAllMocks();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it("keeps the dev server running when the theme fails to compile, then recovers", () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => {});
+
+    // A Sass typo: compilation throws, the error is logged, and the server isn't restarted.
+    precompileUswds.mockImplementationOnce(() => {
+      throw new Error("Expected hex digit.");
+    });
+    expect(() => onChange(configPath)).not.toThrow();
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining("Failed to compile uswds-config.scss"),
+      "Expected hex digit.",
+    );
+    expect(server.restart).not.toHaveBeenCalled();
+
+    // The typo is fixed: the next save recompiles and restarts.
+    onChange(configPath);
+    expect(precompileThemeScss).toHaveBeenCalledTimes(1);
+    expect(server.restart).toHaveBeenCalledTimes(1);
   });
 });
