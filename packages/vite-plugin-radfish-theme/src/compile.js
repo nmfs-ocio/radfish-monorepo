@@ -10,7 +10,7 @@ export const CACHE_VERSION = 2;
 /**
  * Check if USWDS needs recompilation based on cache
  */
-export function needsRecompilation(cacheDir, tokensPath) {
+export function needsRecompilation(cacheDir, tokensPath, base = "/") {
   const cachePath = path.join(cacheDir, ".uswds-cache.json");
   const cssPath = path.join(cacheDir, "uswds-precompiled.css");
 
@@ -22,6 +22,9 @@ export function needsRecompilation(cacheDir, tokensPath) {
   try {
     const cache = JSON.parse(fs.readFileSync(cachePath, "utf-8"));
     if (cache.cacheVersion !== CACHE_VERSION) return true;
+    // Asset URLs in the compiled CSS include `base`, so a different base needs a rebuild.
+    // (Caches from older versions have no base recorded, so they rebuild once.)
+    if (cache.base !== base) return true;
     return cache.tokensHash !== computeFileHash(tokensPath);
   } catch {
     return true;
@@ -138,6 +141,7 @@ export function precompileUswds(themeDir, themeName, uswdsTokens, isUswdsConfig 
   const cacheData = {
     tokensHash: computeFileHash(tokensPath),
     cacheVersion: CACHE_VERSION,
+    base: options.base ?? "/",
     compiledAt: new Date().toISOString(),
   };
   fs.writeFileSync(

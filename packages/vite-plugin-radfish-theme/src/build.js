@@ -14,9 +14,10 @@ import {
 export function closeBundle(ctx) {
   const { config, resolvedViteConfig, themeDir, themeName } = ctx;
 
-  if (!config || !resolvedViteConfig) return;
+  // Only write manifest for build, not serve (Vite also calls closeBundle when
+  // the dev server or vitest shuts down)
+  if (!config || !resolvedViteConfig || resolvedViteConfig.command !== "build") return;
 
-  // Only write manifest for build, not serve
   const outDir = resolvedViteConfig.build?.outDir || "dist";
   const outDirPath = path.resolve(resolvedViteConfig.root, outDir);
   const manifestPath = path.resolve(outDirPath, "manifest.json");

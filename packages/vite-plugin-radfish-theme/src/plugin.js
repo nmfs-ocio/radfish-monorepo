@@ -148,7 +148,7 @@ export function radFishThemePlugin(options = {}) {
           const tokensPath = isUswdsConfig ? uswdsConfigPath : themeFilePath;
           const cacheDir = getCacheDir(themeName);
 
-          if (needsRecompilation(cacheDir, tokensPath)) {
+          if (needsRecompilation(cacheDir, tokensPath, ctx.base)) {
             precompileUswds(themeDirPath, themeName, uswdsTokens, isUswdsConfig, { base: ctx.base });
           } else {
             console.log("[radfish-theme] Using cached USWDS compilation");

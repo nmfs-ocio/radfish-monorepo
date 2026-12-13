@@ -5,6 +5,11 @@
   "exports": {
     ".": "./index.js"
   },
+  "files": [
+    "index.js",
+    "src",
+    "!**/*.spec.js"
+  ],
   "main": "index.js",
   "scripts": {
     "test": "vitest"
@@ -21,10 +26,11 @@
   },
   "peerDependencies": {
     "@uswds/uswds": "^3.13.0",
-    "vite": "^5.0.0 || ^6.0.0"
+    "vite": "^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0"
   },
   "devDependencies": {
     "@uswds/uswds": "^3.13.0",
-    "vitest": "^1.6.0"
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
   }
 }

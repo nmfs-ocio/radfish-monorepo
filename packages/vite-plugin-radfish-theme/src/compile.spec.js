@@ -1,5 +1,9 @@
-import { describe, it, expect } from "vitest";
-import { generateUswdsEntryScss } from "./compile.js";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import fs from "fs";
+import os from "os";
+import path from "path";
+import { CACHE_VERSION, generateUswdsEntryScss, needsRecompilation } from "./compile.js";
+import { computeFileHash } from "./utils.js";
 
 describe("generateUswdsEntryScss", () => {
   const tokens = { themeColorPrimary: "#005ea2" };
@@ -65,5 +69,44 @@ describe("generateUswdsEntryScss", () => {
     const out = generateUswdsEntryScss(tokens, false);
     expect(out).toContain(`$theme-image-path: "/uswds-img"`);
     expect(out).toContain(`$theme-font-path: "/uswds-fonts"`);
+  });
+});
+
+describe("needsRecompilation", () => {
+  let cacheDir;
+  let tokensPath;
+
+  // Write a cache manifest as precompileUswds would, with the given extra fields.
+  const writeCache = (fields) => {
+    fs.writeFileSync(path.join(cacheDir, "uswds-precompiled.css"), "");
+    fs.writeFileSync(
+      path.join(cacheDir, ".uswds-cache.json"),
+      JSON.stringify({ tokensHash: computeFileHash(tokensPath), cacheVersion: CACHE_VERSION, ...fields }),
+    );
+  };
+
+  beforeEach(() => {
+    cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "radfish-theme-cache-"));
+    tokensPath = path.join(cacheDir, "uswds-config.scss");
+    fs.writeFileSync(tokensPath, "$theme-color-primary: 'blue-60v';");
+  });
+
+  afterEach(() => {
+    fs.rmSync(cacheDir, { recursive: true, force: true });
+  });
+
+  it("reuses the cache when tokens and base are unchanged", () => {
+    writeCache({ base: "/radfish/" });
+    expect(needsRecompilation(cacheDir, tokensPath, "/radfish/")).toBe(false);
+  });
+
+  it("recompiles when the base changes, since asset URLs include it", () => {
+    writeCache({ base: "/" });
+    expect(needsRecompilation(cacheDir, tokensPath, "/radfish/")).toBe(true);
+  });
+
+  it("recompiles a cache written before base was recorded", () => {
+    writeCache({});
+    expect(needsRecompilation(cacheDir, tokensPath, "/")).toBe(true);
   });
 });

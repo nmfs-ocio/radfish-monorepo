@@ -2,7 +2,6 @@ import fs from "fs";
 import path from "path";
 import {
   getCacheDir,
-  getContentType,
   getManifestIcons,
   createStaticAssetHandler,
   getUswdsAssetDirs,
@@ -53,22 +52,12 @@ export function configureServer(server, ctx) {
 
   const cacheDir = getCacheDir(themeName);
 
-  // Serve pre-compiled CSS files at /radfish-theme/*
+  // Serve pre-compiled CSS files at /radfish-theme/* (CSS only; the cache dir
+  // also holds the generated entry SCSS and cache manifest)
+  const serveCache = createStaticAssetHandler(cacheDir);
   server.middlewares.use("/radfish-theme", (req, res, next) => {
-    const fileName = req.url?.replace(/^\//, "") || "";
-    const filePath = path.resolve(cacheDir, fileName);
-
-    // Prevent path traversal attacks
-    if (!filePath.startsWith(cacheDir)) {
-      return next();
-    }
-
-    if (fs.existsSync(filePath) && filePath.endsWith(".css")) {
-      res.setHeader("Content-Type", "text/css");
-      fs.createReadStream(filePath).pipe(res);
-    } else {
-      next();
-    }
+    if (!(req.url || "").split("?")[0].endsWith(".css")) return next();
+    serveCache(req, res, next);
   });
 
   // Watch theme SCSS files for changes and recompile
@@ -91,9 +80,15 @@ export function configureServer(server, ctx) {
       // Theme file(s) changed - recompile everything and restart
       const fileName = path.basename(changedPath);
       console.log(`[radfish-theme] ${fileName} changed, recompiling...`);
-      const { uswdsTokens, isUswdsConfig } = loadThemeFiles(themeDir);
-      precompileUswds(themeDir, themeName, uswdsTokens, isUswdsConfig, { base });
-      precompileThemeScss(themeDir, themeName);
+      try {
+        const { uswdsTokens, isUswdsConfig } = loadThemeFiles(themeDir);
+        precompileUswds(themeDir, themeName, uswdsTokens, isUswdsConfig, { base });
+        precompileThemeScss(themeDir, themeName);
+      } catch (error) {
+        // Keep the dev server running so the user can fix the typo and save again.
+        console.error(`[radfish-theme] Failed to compile ${fileName}:`, error.message);
+        return;
+      }
       console.log("[radfish-theme] Restarting server...");
       server.restart();
     }
@@ -103,24 +98,7 @@ export function configureServer(server, ctx) {
   if (!fs.existsSync(themeAssetsDir)) return;
 
   // Serve /icons/* from themes/<themeName>/assets/ directory
-  server.middlewares.use("/icons", (req, res, next) => {
-    const filePath = path.resolve(themeAssetsDir, req.url?.replace(/^\//, "") || "");
-
-    // Prevent path traversal attacks
-    if (!filePath.startsWith(themeAssetsDir)) {
-      return next();
-    }
-
-    if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
-      res.setHeader(
-        "Content-Type",
-        getContentType(path.extname(filePath)),
-      );
-      fs.createReadStream(filePath).pipe(res);
-    } else {
-      next();
-    }
-  });
+  server.middlewares.use("/icons", createStaticAssetHandler(themeAssetsDir));
 
   console.log("[radfish-theme] Serving assets from:", themeAssetsDir);
 }
