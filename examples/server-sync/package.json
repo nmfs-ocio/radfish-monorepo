@@ -9,7 +9,7 @@
     "@trussworks/react-uswds": "^10.2.0",
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
-    "react-router-dom": "^7.18.6",
+    "react-router-dom": "^7.18.7",
     "workbox-background-sync": "^7.4.1",
     "workbox-broadcast-update": "^7.4.1",
     "workbox-cacheable-response": "^7.4.1",
