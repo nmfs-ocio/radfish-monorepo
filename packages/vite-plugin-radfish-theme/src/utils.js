@@ -46,6 +46,7 @@ export function getContentType(ext) {
     ".ttf": "font/ttf",
     ".otf": "font/otf",
     ".eot": "application/vnd.ms-fontobject",
+    ".css": "text/css",
   };
   return types[ext] || "application/octet-stream";
 }
