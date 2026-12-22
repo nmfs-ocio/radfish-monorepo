@@ -21,7 +21,7 @@
 
 import fs from "fs";
 import path from "path";
-import { getCacheDir } from "./utils.js";
+import { getCacheDir, injectBeforeStylesheets } from "./utils.js";
 import { getDefaultConfig, deepMerge } from "./config.js";
 import { loadThemeFiles, normalizeColorValue } from "./scss.js";
 import { needsRecompilation, precompileUswds, precompileThemeScss } from "./compile.js";
@@ -249,8 +249,7 @@ ${colorVariables}
       }
     </style>`;
 
-        result = result
-          .replace("</head>", `${cssImports}\n${cssVariables}\n  </head>`)
+        result = injectBeforeStylesheets(result, `${cssImports}\n${cssVariables}`)
           .replace(
             /<link rel="icon" type="image\/x-icon" href=".*?" \/>/,
             `<link rel="icon" type="image/x-icon" href="${withBase(ctx.base, ctx.config.icons.favicon)}" />`,
